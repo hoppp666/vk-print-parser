@@ -69,7 +69,6 @@ def search_groups(city_id, query):
     res = requests.get("https://api.vk.com/method/groups.search", params={
         "q": query,
         "city_id": city_id,
-        "type": "group,page",
         "count": 100,
         "access_token": VK_TOKEN,
         "v": API_VERSION
