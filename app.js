@@ -1,9 +1,31 @@
 const API_VERSION = "5.199";
 
-const NICHE_KEYWORDS = {
-  "холсты и портреты по фото": ["холст", "портрет", "картин", "подрамник", "арт"],
-  "кружки, футболки и сувениры": ["кружк", "футболк", "сувенир", "чехл", "брелок", "подушк", "подар"],
-  "фотопечать и постеры": ["фото на документы", "фотопечать", "ксерокс", "распечатка", "постер", "фотосалон"]
+// Признаки реальной студии печати (а не просто художника/иллюстратора)
+const PRINT_STUDIO_MARKERS = [
+  "студия печати", "печать на", "напечатаем", "собственное производство",
+  "плоттер", "сублимац", "dtf", "термоперенос", "уф-печать", "уф печать",
+  "подрамник", "фотосалон", "фотоцентр", "копицентр", "напечатать", "изготовление фото"
+];
+
+// Признаки того, что человек именно рисует вручную/цифрой, а не печатает
+const DRAW_ONLY_MARKERS = [
+  "рисую на заказ", "нарисую портрет", "от руки", "акварель", "маслом",
+  "карандаш", "скетч", "иллюстратор", "цифровой художник", "прорисовка",
+  "шарж", "арт-портрет от руки", "рисунок по фото"
+];
+
+// Что именно печатают
+const PRINT_TECH_KEYWORDS = {
+  "холсты и портреты": ["холст", "подрамник", "модульн", "фотокартин"],
+  "кружки, футболки и сувениры": ["кружк", "футболк", "сувенир", "чехл", "брелок", "подушк", "свитшот", "худи"],
+  "постеры, фото и декор": ["постер", "фотопечать", "фото на документы", "наклейк", "стикерпак", "фотозона"]
+};
+
+// Готовые услуги печати разных стилей на день рождения / праздник
+const HOLIDAY_STYLE_KEYWORDS = {
+  "день рождения / юбилей": ["день рождения", "днём рождения", "юбилей", "именинник", "с днём рождения", "празднич"],
+  "поп-арт / комикс / гранж / ретро": ["поп-арт", "поп арт", "комикс", "гранж", "ретро", "винтаж", "в стиле"],
+  "коллаж / дрим-арт / готовые стили": ["коллаж", "дрим-арт", "дрим арт", "шаблон", "макет", "готовые стили", "подарок на праздник", "8 марта", "23 февраля", "новый год", "свадьб"]
 };
 
 let isRunning = false;
@@ -11,9 +33,11 @@ let validResults = [];
 
 const tokenInput = document.getElementById("vkToken");
 const daysInput = document.getElementById("daysLimit");
-const groupListInput = document.getElementById("groupList");
+const citiesInput = document.getElementById("citiesInput");
+const searchQueriesInput = document.getElementById("searchQueries");
 const stopWordsInput = document.getElementById("stopWords");
 const templateInput = document.getElementById("templateOffer");
+const strictHolidayInput = document.getElementById("strictHolidayFilter");
 
 const startBtn = document.getElementById("startBtn");
 const stopBtn = document.getElementById("stopBtn");
@@ -27,7 +51,6 @@ const resultsBody = document.getElementById("resultsBody");
 const foundCount = document.getElementById("foundCount");
 const logBox = document.getElementById("logBox");
 
-// Загружаем сохранённый токен из localStorage
 if (localStorage.getItem("vk_parser_token")) {
   tokenInput.value = localStorage.getItem("vk_parser_token");
 }
@@ -46,7 +69,6 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// JSONP-запрос к VK API (позволяет работать напрямую с GitHub Pages без CORS-блокировок)
 function callVkApi(method, params) {
   return new Promise((resolve, reject) => {
     const callbackName = "vk_cb_" + Math.random().toString(36).substring(2, 10);
@@ -84,20 +106,6 @@ function callVkApi(method, params) {
   });
 }
 
-function extractScreenName(rawLine) {
-  let line = rawLine.trim();
-  if (!line) return null;
-  line = line.replace(/^https?:\/\/(m\.)?vk\.com\//i, "");
-  line = line.split("?")[0].split("#")[0].replace(/\/+$/, "");
-  if (line.startsWith("public") && /^public\d+$/.test(line)) {
-    return line.replace("public", "");
-  }
-  if (line.startsWith("club") && /^club\d+$/.test(line)) {
-    return line.replace("club", "");
-  }
-  return line;
-}
-
 function escapeHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -111,7 +119,8 @@ function renderRow(item) {
     resultsBody.innerHTML = "";
   }
   const tr = document.createElement("tr");
-  const badges = item.niches.map(n => `<span class="badge">${escapeHtml(n)}</span>`).join(" ");
+  const techBadges = item.printTech.map(n => `<span class="badge">${escapeHtml(n)}</span>`).join(" ");
+  const styleBadges = item.holidayStyles.map(s => `<span class="badge style-badge">${escapeHtml(s)}</span>`).join(" ");
   const siteHtml = item.site && item.site !== "Нет"
     ? `<a href="${escapeHtml(item.site.startsWith("http") ? item.site : "https://" + item.site)}" target="_blank" rel="noopener">${escapeHtml(item.site)}</a>`
     : "—";
@@ -119,13 +128,30 @@ function renderRow(item) {
   tr.innerHTML = `
     <td><strong>${escapeHtml(item.name)}</strong><br><a href="${escapeHtml(item.vkUrl)}" target="_blank" rel="noopener">${escapeHtml(item.vkUrl)}</a></td>
     <td>${escapeHtml(item.city)}</td>
-    <td>${badges}</td>
+    <td>${techBadges}<br>${styleBadges}</td>
     <td>${escapeHtml(item.lastDate)}</td>
     <td>${siteHtml}</td>
     <td>${escapeHtml(item.contacts)}</td>
   `;
   resultsBody.appendChild(tr);
   foundCount.textContent = validResults.length;
+}
+
+// Получаем ID города в ВК по названию (Россия: country_id = 1)
+async function resolveCityId(cityName, token) {
+  const res = await callVkApi("database.getCities", {
+    country_id: 1,
+    q: cityName,
+    count: 5,
+    access_token: token
+  });
+  if (res.error) {
+    throw new Error(res.error.error_msg);
+  }
+  const items = res.response?.items || [];
+  if (items.length === 0) return null;
+  const exact = items.find(c => c.title.toLowerCase() === cityName.toLowerCase());
+  return exact || items[0];
 }
 
 startBtn.addEventListener("click", async () => {
@@ -135,11 +161,24 @@ startBtn.addEventListener("click", async () => {
     return;
   }
 
-  const rawLines = groupListInput.value.split("\n").map(extractScreenName).filter(Boolean);
-  const uniqueGroups = [...new Set(rawLines)];
+  const rawCities = citiesInput.value
+    .split(/[,\n]+/)
+    .map(c => c.trim())
+    .filter(Boolean);
+  const uniqueCityNames = [...new Set(rawCities)];
 
-  if (uniqueGroups.length === 0) {
-    alert("Добавьте хотя бы одну ссылку или ID группы ВК.");
+  const rawQueries = searchQueriesInput.value
+    .split("\n")
+    .map(q => q.trim())
+    .filter(Boolean);
+  const uniqueQueries = [...new Set(rawQueries)];
+
+  if (uniqueCityNames.length === 0) {
+    alert("Укажите хотя бы один город.");
+    return;
+  }
+  if (uniqueQueries.length === 0) {
+    alert("Укажите хотя бы одну поисковую фразу.");
     return;
   }
 
@@ -150,60 +189,128 @@ startBtn.addEventListener("click", async () => {
     .map(w => w.trim().toLowerCase())
     .filter(Boolean);
   const baseTemplate = templateInput.value.trim();
+  const strictHoliday = strictHolidayInput.checked;
 
   isRunning = true;
   validResults = [];
-  resultsBody.innerHTML = `<tr><td colspan="6" class="empty-state">Идёт проверка...</td></tr>`;
+  resultsBody.innerHTML = `<tr><td colspan="6" class="empty-state">Идёт поиск городов и сообществ...</td></tr>`;
   foundCount.textContent = "0";
-  logBox.textContent = "Запуск проверки...";
+  logBox.textContent = "Этап 1: Определение ID выбранных городов в ВК...";
   progressWrapper.style.display = "block";
+  progressFill.style.width = "0%";
 
   startBtn.disabled = true;
   stopBtn.disabled = false;
   downloadTxtBtn.disabled = true;
   downloadCsvBtn.disabled = true;
 
-  for (let i = 0; i < uniqueGroups.length; i++) {
+  const resolvedCities = [];
+  for (const cName of uniqueCityNames) {
+    if (!isRunning) break;
+    try {
+      const cityObj = await resolveCityId(cName, token);
+      if (cityObj) {
+        resolvedCities.push(cityObj);
+        log(`[Город найден] ${cityObj.title} (ID: ${cityObj.id}${cityObj.region ? ", " + cityObj.region : ""})`);
+      } else {
+        log(`[Город не найден] ${cName}`);
+      }
+    } catch (err) {
+      log(`[Ошибка поиска города ${cName}] ${err.message}`);
+    }
+    await sleep(350);
+  }
+
+  if (!isRunning || resolvedCities.length === 0) {
+    isRunning = false;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    log("Не удалось определить ни одного города или процесс остановлен.");
+    return;
+  }
+
+  log(`Этап 2: Поиск сообществ по ${resolvedCities.length} городам и ${uniqueQueries.length} запросам...`);
+  const candidatesMap = new Map();
+  const totalSearchSteps = resolvedCities.length * uniqueQueries.length;
+  let searchStep = 0;
+
+  for (const city of resolvedCities) {
+    for (const query of uniqueQueries) {
+      if (!isRunning) break;
+      searchStep++;
+      const pct = Math.round((searchStep / totalSearchSteps) * 40);
+      progressFill.style.width = `${pct}%`;
+      progressStats.textContent = `Поиск групп (${searchStep}/${totalSearchSteps}): ${city.title} — «${query}» | Кандидатов: ${candidatesMap.size}`;
+
+      try {
+        const searchRes = await callVkApi("groups.search", {
+          q: query,
+          city_id: city.id,
+          type: "group,page",
+          count: 100,
+          access_token: token
+        });
+
+        if (searchRes.error) {
+          log(`[Ошибка groups.search] ${city.title} / «${query}»: ${searchRes.error.error_msg}`);
+          if (searchRes.error.error_code === 5) {
+            isRunning = false;
+            break;
+          }
+        } else {
+          const items = searchRes.response?.items || [];
+          for (const g of items) {
+            if (!g.is_closed && !candidatesMap.has(g.id)) {
+              candidatesMap.set(g.id, { id: g.id, fallbackCity: city.title });
+            }
+          }
+        }
+      } catch (err) {
+        log(`[Сбой поиска] ${city.title} / «${query}»: ${err.message}`);
+      }
+      await sleep(380);
+    }
+    if (!isRunning) break;
+  }
+
+  const candidateList = Array.from(candidatesMap.values());
+  log(`Этап 3: Проверка ${candidateList.length} уникальных открытых групп по фильтрам...`);
+
+  for (let i = 0; i < candidateList.length; i++) {
     if (!isRunning) {
       log("Проверка остановлена пользователем.");
       break;
     }
 
-    const screenName = uniqueGroups[i];
-    const pct = Math.round(((i + 1) / uniqueGroups.length) * 100);
+    const cand = candidateList[i];
+    const pct = 40 + Math.round(((i + 1) / Math.max(candidateList.length, 1)) * 60);
     progressFill.style.width = `${pct}%`;
-    progressStats.textContent = `Обработано: ${i + 1} / ${uniqueGroups.length} | Найдено активных: ${validResults.length}`;
+    progressStats.textContent = `Проверка групп: ${i + 1} / ${candidateList.length} | Найдено подходящих: ${validResults.length}`;
 
     try {
       const infoRes = await callVkApi("groups.getById", {
-        group_id: screenName,
+        group_id: cand.id,
         fields: "description,status,site,contacts,city",
         access_token: token
       });
 
       if (infoRes.error) {
-        log(`[Ошибка] ${screenName}: ${infoRes.error.error_msg}`);
-        if (infoRes.error.error_code === 5) {
-          log("Остановка: неверный или истёкший VK_TOKEN.");
-          break;
-        }
         await sleep(350);
         continue;
       }
 
       const group = infoRes.response?.groups?.[0] || infoRes.response?.[0];
       if (!group) {
-        log(`[Пропуск] ${screenName}: группа не найдена`);
         await sleep(350);
         continue;
       }
 
       const gid = group.id;
-      const name = group.name || screenName;
+      const name = group.name || `club${gid}`;
       const desc = `${group.description || ""} ${group.status || ""} ${name}`.toLowerCase();
 
       if (stopWords.some(sw => desc.includes(sw))) {
-        log(`[Отсев B2B] ${name}`);
+        log(`[Отсев стоп-слова] ${name}`);
         await sleep(350);
         continue;
       }
@@ -212,27 +319,23 @@ startBtn.addEventListener("click", async () => {
 
       const wallRes = await callVkApi("wall.get", {
         owner_id: -gid,
-        count: 3,
+        count: 5,
         access_token: token
       });
 
       if (wallRes.error) {
-        log(`[Закрытая стена / ошибка] ${name}: ${wallRes.error.error_msg}`);
         await sleep(350);
         continue;
       }
 
       const items = wallRes.response?.items || [];
       if (items.length === 0) {
-        log(`[Пустая стена] ${name}`);
         await sleep(350);
         continue;
       }
 
       const latestPostDate = Math.max(...items.map(it => it.date));
       if (latestPostDate < cutoffTs) {
-        const oldDate = new Date(latestPostDate * 1000).toISOString().slice(0, 10);
-        log(`[Заброшена] ${name} (последний пост: ${oldDate})`);
         await sleep(350);
         continue;
       }
@@ -240,13 +343,40 @@ startBtn.addEventListener("click", async () => {
       const recentTexts = items.map(it => (it.text || "").toLowerCase()).join(" ");
       const fullText = `${desc} ${recentTexts}`;
 
-      let detectedNiches = Object.entries(NICHE_KEYWORDS)
+      // Проверка: студия именно печатает, а не просто рисует
+      const hasPrintMarker = PRINT_STUDIO_MARKERS.some(m => fullText.includes(m));
+      const drawScore = DRAW_ONLY_MARKERS.filter(m => fullText.includes(m)).length;
+      if (!hasPrintMarker && drawScore > 0) {
+        log(`[Отсев: только рисуют] ${name}`);
+        await sleep(350);
+        continue;
+      }
+      if (!hasPrintMarker) {
+        log(`[Отсев: нет признаков своей печати] ${name}`);
+        await sleep(350);
+        continue;
+      }
+
+      let printTech = Object.entries(PRINT_TECH_KEYWORDS)
+        .filter(([, words]) => words.some(w => fullText.includes(w)))
+        .map(([label]) => label);
+      if (printTech.length === 0) {
+        printTech = ["студия печати / сувениры"];
+      }
+
+      let detectedStyles = Object.entries(HOLIDAY_STYLE_KEYWORDS)
         .filter(([, words]) => words.some(w => fullText.includes(w)))
         .map(([label]) => label);
 
-      if (detectedNiches.length === 0) {
-        detectedNiches = ["локальная фотопечать и сувениры"];
+      if (strictHoliday && detectedStyles.length === 0) {
+        log(`[Отсев: нет явных праздничных стилей] ${name}`);
+        await sleep(350);
+        continue;
       }
+
+      const holidayStyles = detectedStyles.length > 0
+        ? detectedStyles
+        : ["праздничная / подарочная печать"];
 
       const contactsArr = [];
       for (const c of (group.contacts || [])) {
@@ -260,19 +390,21 @@ startBtn.addEventListener("click", async () => {
       }
 
       const lastDate = new Date(latestPostDate * 1000).toISOString().slice(0, 10);
-      const city = group.city?.title || "Не указан";
+      const city = group.city?.title || cand.fallbackCity || "Не указан";
       const site = group.site || "Нет";
       const vkUrl = `https://vk.com/${group.screen_name || "club" + gid}`;
       const contacts = contactsArr.length > 0 ? contactsArr.join(", ") : "через сообщения группы";
 
       const customOffer = baseTemplate
-        .replace(/\{NICHE\}/g, detectedNiches.join(", "))
+        .replace(/\{PRINT_TECH\}/g, printTech.join(", "))
+        .replace(/\{STYLES\}/g, holidayStyles.join(", "))
         .replace(/\{CITY\}/g, city);
 
       const entry = {
         name,
         city,
-        niches: detectedNiches,
+        printTech,
+        holidayStyles,
         lastDate,
         vkUrl,
         site,
@@ -284,7 +416,7 @@ startBtn.addEventListener("click", async () => {
       renderRow(entry);
       log(`[ОК] ${name} (${city}) — пост от ${lastDate}`);
     } catch (err) {
-      log(`[Сбой] ${screenName}: ${err.message}`);
+      log(`[Сбой проверки ID ${cand.id}] ${err.message}`);
     }
 
     await sleep(350);
@@ -298,10 +430,10 @@ startBtn.addEventListener("click", async () => {
     downloadTxtBtn.disabled = false;
     downloadCsvBtn.disabled = false;
   } else {
-    resultsBody.innerHTML = `<tr><td colspan="6" class="empty-state">Подходящих активных сообществ не найдено.</td></tr>`;
+    resultsBody.innerHTML = `<tr><td colspan="6" class="empty-state">Подходящих активных студий печати не найдено.</td></tr>`;
   }
 
-  log(`Готово! Всего найдено активных площадок: ${validResults.length}`);
+  log(`Готово! Всего найдено активных студий: ${validResults.length}`);
 });
 
 stopBtn.addEventListener("click", () => {
@@ -313,7 +445,8 @@ downloadTxtBtn.addEventListener("click", () => {
   const content = validResults.map(r => (
     `Название: ${r.name}\n` +
     `Город: ${r.city}\n` +
-    `Специализация: ${r.niches.join(", ")}\n` +
+    `Что печатают: ${r.printTech.join(", ")}\n` +
+    `Праздники и стили: ${r.holidayStyles.join(", ")}\n` +
     `Дата последнего поста: ${r.lastDate}\n` +
     `ВК: ${r.vkUrl}\n` +
     `Сайт / ТГ: ${r.site}\n` +
@@ -322,15 +455,16 @@ downloadTxtBtn.addEventListener("click", () => {
     `${"-".repeat(55)}`
   )).join("\n");
 
-  downloadFile(content, "baza_pechat_malye_goroda.txt", "text/plain;charset=utf-8");
+  downloadFile(content, "baza_studii_pechati_goroda.txt", "text/plain;charset=utf-8");
 });
 
 downloadCsvBtn.addEventListener("click", () => {
-  const header = ["Название", "Город", "Специализация", "Последний пост", "ВК", "Сайт / ТГ", "Контакты админа", "Шаблон оффера"];
+  const header = ["Название", "Город", "Что печатают", "Праздники и стили", "Последний пост", "ВК", "Сайт / ТГ", "Контакты админа", "Шаблон оффера"];
   const rows = validResults.map(r => [
     r.name,
     r.city,
-    r.niches.join("; "),
+    r.printTech.join("; "),
+    r.holidayStyles.join("; "),
     r.lastDate,
     r.vkUrl,
     r.site,
@@ -339,7 +473,7 @@ downloadCsvBtn.addEventListener("click", () => {
   ].map(val => `"${String(val).replace(/"/g, '""')}"`).join(";"));
 
   const csvContent = "\uFEFF" + [header.join(";"), ...rows].join("\n");
-  downloadFile(csvContent, "baza_pechat_malye_goroda.csv", "text/csv;charset=utf-8");
+  downloadFile(csvContent, "baza_studii_pechati_goroda.csv", "text/csv;charset=utf-8");
 });
 
 function downloadFile(content, filename, mimeType) {

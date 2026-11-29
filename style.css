@@ -13,7 +13,7 @@ body {
 }
 
 .container {
-  max-width: 1120px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
@@ -65,7 +65,7 @@ label {
   color: #374151;
 }
 
-input, textarea {
+input[type="text"], input[type="password"], input[type="number"], textarea {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid #d1d5db;
@@ -85,6 +85,30 @@ small {
   color: #6b7280;
   font-size: 0.8rem;
   margin-top: 4px;
+}
+
+code {
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.82rem;
+}
+
+.checkbox-row {
+  margin-bottom: 14px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
 }
 
 .actions {
@@ -202,9 +226,14 @@ td a:hover {
   color: #1d4ed8;
   padding: 2px 8px;
   border-radius: 6px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 500;
   margin: 2px 2px 2px 0;
+}
+
+.badge.style-badge {
+  background: #ecfdf5;
+  color: #047857;
 }
 
 .empty-state {
@@ -224,7 +253,7 @@ pre {
   padding: 12px;
   border-radius: 8px;
   font-size: 0.82rem;
-  max-height: 220px;
+  max-height: 240px;
   overflow-y: auto;
   white-space: pre-wrap;
 }
