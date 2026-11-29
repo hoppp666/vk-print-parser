@@ -373,10 +373,34 @@ startBtn.addEventListener("click", async () => {
         });
 
         if (searchRes.error) {
-          log(`[Ошибка groups.search] ${city.title} / ${query}: ${searchRes.error.error_msg}`);
+          log(`[Ошибка groups.search] ${city.title} / ${query}: ${searchRes.error.error_msg} (код ${searchRes.error.error_code})`);
           if (searchRes.error.error_code === 5) {
             isRunning = false;
             break;
+          }
+          // Резервный поиск через newsfeed.search при Access denied на groups.search
+          if (searchRes.error.error_code === 7 || /access denied/i.test(searchRes.error.error_msg || "")) {
+            const nfRes = await callVkApi("newsfeed.search", {
+              q: `${query} ${city.title}`,
+              count: 100,
+              access_token: token
+            });
+            if (!nfRes.error) {
+              const posts = nfRes.response?.items || [];
+              let addedFromNf = 0;
+              for (const p of posts) {
+                if (p.owner_id && p.owner_id < 0) {
+                  const gid = Math.abs(p.owner_id);
+                  if (!candidatesMap.has(gid)) {
+                    candidatesMap.set(gid, { id: gid, fallbackCity: city.title });
+                    addedFromNf++;
+                  }
+                }
+              }
+              log(`[Резерв newsfeed.search] ${city.title} / ${query}: найдено групп ${addedFromNf}`);
+            } else {
+              log(`[Ошибка newsfeed.search] ${nfRes.error.error_msg}`);
+            }
           }
         } else {
           const items = searchRes.response?.items || [];
