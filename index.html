@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VK Парсер: Печать и сувениры (Малые города)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Парсер активных студий печати ВК</h1>
+      <p class="subtitle">Фильтрация сообществ по свежести постов, отсев B2B-типографий, анализ ассортимента и выгрузка контактов в .TXT</p>
+    </header>
+
+    <section class="card">
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="vkToken">VK_TOKEN (Сервисный ключ или токен пользователя) *</label>
+          <input type="password" id="vkToken" placeholder="Вставьте ваш VK_TOKEN..." />
+          <small>Токен хранится только локально в вашем браузере (localStorage) и никуда не передаётся, кроме api.vk.com.</small>
+        </div>
+
+        <div class="form-group">
+          <label for="daysLimit">Макс. возраст последнего поста (дней)</label>
+          <input type="number" id="daysLimit" value="14" min="1" max="365" />
+          <small>По умолчанию: 14 дней (1–2 недели).</small>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="groupList">Список ссылок или коротких имён групп ВК (по одной на строке) *</label>
+        <textarea id="groupList" rows="8" placeholder="https://vk.com/example_holst_city1&#10;example_fotosalon_city2&#10;club123456789"></textarea>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="stopWords">Стоп-слова (исключать B2B / крупные типографии)</label>
+          <input type="text" id="stopWords" value="офсет, упаковк, этикетк, тираж от 1000, гофрокартон, b2b, полиграфия для бизнеса" />
+        </div>
+
+        <div class="form-group">
+          <label for="templateOffer">Базовый шаблон сообщения (подставится под нишу)</label>
+          <textarea id="templateOffer" rows="2">Здравствуйте! Видим, что вы делаете отличные {NICHE}. У нас есть предложение для вашей студии в г. {CITY}...</textarea>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="startBtn" class="btn primary">Запустить проверку</button>
+        <button id="stopBtn" class="btn danger" disabled>Остановить</button>
+        <button id="downloadTxtBtn" class="btn success" disabled>Скачать базу (.TXT)</button>
+        <button id="downloadCsvBtn" class="btn secondary" disabled>Скачать таблицу (.CSV)</button>
+      </div>
+
+      <div class="progress-wrapper" id="progressWrapper" style="display:none;">
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-stats" id="progressStats">Обработано: 0 / 0 | Найдено активных: 0</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Результаты проверки (<span id="foundCount">0</span>)</h2>
+      <div class="table-responsive">
+        <table id="resultsTable">
+          <thead>
+            <tr>
+              <th>Компания / ВК</th>
+              <th>Город</th>
+              <th>Специализация</th>
+              <th>Последний пост</th>
+              <th>Сайт / ТГ</th>
+              <th>Контакты админа</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody">
+            <tr>
+              <td colspan="6" class="empty-state">Здесь появятся подходящие живые сообщества после запуска.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card log-card">
+      <h3>Лог работы</h3>
+      <pre id="logBox">Готов к работе. Вставьте VK_TOKEN и список сообществ.</pre>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
