@@ -246,7 +246,7 @@ startBtn.addEventListener("click", async () => {
         const searchRes = await callVkApi("groups.search", {
           q: query,
           city_id: city.id,
-          type: "group,page",
+          type: "group",
           count: 100,
           access_token: token
         });
