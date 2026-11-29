@@ -1,14 +1,16 @@
-import requests
+import re
 import time
+import requests
 from datetime import datetime, timedelta
 
 VK_TOKEN = "ВАШ_ПОЛЬЗОВАТЕЛЬСКИЙ_ТОКЕН_ПРИЛОЖЕНИЯ_ВК"
 API_VERSION = "5.199"
 
-# Укажите один или несколько городов
-CITIES = ["Сызрань", "Березники", "Нефтекамск", "Альметьевск", "Ковров", "Муром"]
+CITIES = [
+    "Сызрань", "Березники", "Нефтекамск", "Альметьевск", "Ковров",
+    "Муром", "Армавир", "Пятигорск", "Миасс", "Златоуст"
+]
 
-# Ключевые фразы для автоматического поиска сообществ
 SEARCH_QUERIES = [
     "печать на холсте",
     "студия печати",
@@ -48,6 +50,39 @@ STOP_WORDS = [
 ]
 
 cutoff_timestamp = int((datetime.now() - timedelta(days=14)).timestamp())
+
+def sanitize_offer(text):
+    text = re.sub(r"[—–]", "-", text)
+    text = re.sub(r'[«»"“”„*]', "", text)
+    return text.strip()
+
+def build_print_part(print_tech):
+    has_canvas = any("холст" in t for t in print_tech)
+    has_souvenirs = any("кружк" in t or "футболк" in t for t in print_tech)
+    if has_canvas and has_souvenirs:
+        return "на холстах, кружках, футболках и сувенирах"
+    if has_canvas:
+        return "на холстах и сувенирах"
+    if has_souvenirs:
+        return "на кружках, футболках и сувенирах"
+    return "на холстах и сувенирах"
+
+def make_offer(city, print_tech):
+    print_part = build_print_part(print_tech)
+    city_part = f" из г. {city}" if city and city != "Не указан" else ""
+    raw = (
+        f"Добрый день!\n"
+        f"Меня зовут Дмитрий, посмотрел работы вашей студии{city_part}.\n"
+        f"Сделал удобный каталог на 100 промптов, который за минуту превращает фото клиента в портрет в стиле GTA 6 для печати {print_part}.\n"
+        f"GTA 6 только что вышла (19 ноября 2026 года), хайп сейчас на абсолютном пике, думаю это золотая жила, которую нужно использовать прямо сейчас, пока конкуренты не проснулись.\n"
+        f"Прикрепил видео и примеры.\n"
+        f"Примеры:\n"
+        f"https://disk.yandex.ru/d/f6nKYJIUB1fJiQ\n"
+        f"Видео:\n"
+        f"https://disk.yandex.ru/i/Bcop7AwiN0Fh8A\n"
+        f"Если интересно добавить такую услугу себе, напишите мне, расскажу детали."
+    )
+    return sanitize_offer(raw)
 
 def get_city_id(city_name):
     res = requests.get("https://api.vk.com/method/database.getCities", params={
@@ -111,24 +146,28 @@ def check_group(gid, fallback_city):
     recent_texts = " ".join(item.get("text", "").lower() for item in items)
     full_text = desc + " " + recent_texts
 
-    has_print_marker = any(m in full_text for m in PRINT_STUDIO_MARKERS)
-    if not has_print_marker:
+    if not any(m in full_text for m in PRINT_STUDIO_MARKERS):
         return None
 
     print_tech = [k for k, words in PRINT_TECH_KEYWORDS.items() if any(w in full_text for w in words)] or ["студия печати / сувениры"]
     holiday_styles = [k for k, words in HOLIDAY_STYLE_KEYWORDS.items() if any(w in full_text for w in words)] or ["праздничная / подарочная печать"]
 
     contacts_list = []
+    admin_uid = None
     for c in group.get("contacts", []):
         if "user_id" in c:
-            contacts_list.append(f"https://vk.com/id{c['user_id']} ({c.get('desc', 'админ')})")
+            if not admin_uid:
+                admin_uid = c["user_id"]
+            contacts_list.append(f"https://vk.ru/id{c['user_id']} ({c.get('desc', 'админ')})")
         elif "phone" in c:
             contacts_list.append(c["phone"])
 
     last_date_str = datetime.fromtimestamp(latest_post_date).strftime("%Y-%m-%d")
     city_title = group.get("city", {}).get("title", fallback_city)
     site = group.get("site", "Нет")
-    vk_url = f"https://vk.com/{group.get('screen_name', f'club{gid}')}"
+    vk_url = f"https://vk.ru/{group.get('screen_name', f'club{gid}')}"
+    dialog_url = f"https://vk.ru/im?sel={admin_uid}" if admin_uid else f"https://vk.ru/im?sel=-{gid}"
+    offer = make_offer(city_title, print_tech)
 
     return (
         f"Название: {name}\n"
@@ -137,8 +176,10 @@ def check_group(gid, fallback_city):
         f"Праздники и стили: {', '.join(holiday_styles)}\n"
         f"Дата последнего поста: {last_date_str}\n"
         f"ВК: {vk_url}\n"
+        f"Диалог vk.ru: {dialog_url}\n"
         f"Сайт / ТГ: {site}\n"
         f"Контакты админа: {', '.join(contacts_list) if contacts_list else 'через сообщения группы'}\n"
+        f"Готовый оффер:\n{offer}\n"
         f"{'-'*50}\n"
     )
 
@@ -160,7 +201,7 @@ if __name__ == "__main__":
             results.append(entry)
         time.sleep(0.35)
 
-    with open("baza_studii_pechati_goroda.txt", "w", encoding="utf-8") as f:
+    with open("baza_studii_pechati_vkru.txt", "w", encoding="utf-8") as f:
         f.writelines(results)
 
     print(f"Готово! Сохранено активных студий: {len(results)}")

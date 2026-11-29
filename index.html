@@ -10,29 +10,36 @@
   <div class="container">
     <header>
       <h1>Автопоиск студий печати ВК по городам и фильтрам</h1>
-      <p class="subtitle">Сам находит города по названию, ищет сообщества через VK API, отсеивает художников («только рисуют») и B2B-типографии, проверяет свежесть постов и наличие праздничных стилей печати</p>
+      <p class="subtitle">Находит живые студии печати в малых городах, анализирует их ассортимент, готовит персональный оффер без ИИ-шаблонов и открывает диалог на vk.ru в один клик</p>
     </header>
 
     <section class="card">
       <div class="grid-2">
         <div class="form-group">
-          <label for="vkToken">VK_TOKEN (Пользовательский токен или сервисный ключ) *</label>
-          <input type="password" id="vkToken" placeholder="Вставьте ваш VK_TOKEN..." />
-          <small>Для метода <code>groups.search</code> лучше использовать <strong>пользовательский токен</strong> вашего приложения (сервисный ключ в ВК иногда ограничивает глобальный поиск сообществ).</small>
+          <label for="vkToken">VK_TOKEN (Пользовательский токен приложения) *</label>
+          <input type="password" id="vkToken" placeholder="Вставьте ваш VK_TOKEN (vk1.a....)..." />
+          <small>Хранится только локально в вашем браузере (localStorage).</small>
         </div>
 
         <div class="form-group">
           <label for="daysLimit">Макс. возраст последнего поста (дней)</label>
           <input type="number" id="daysLimit" value="14" min="1" max="365" />
-          <small>По умолчанию: 14 дней (1–2 недели). Заброшенные группы отсеиваются автоматически.</small>
+          <small>По умолчанию 14 дней. Заброшенные паблики отсеиваются автоматически.</small>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="form-group">
           <label for="citiesInput">Города для поиска (через запятую или с новой строки) *</label>
-          <textarea id="citiesInput" rows="4" placeholder="Сызрань, Березники, Нефтекамск, Альметьевск, Ковров, Муром, Армавир, Миасс, Рыбинск, Северодвинск"></textarea>
-          <small>Можно указать один город или сразу 10–30 малых городов России.</small>
+          <textarea id="citiesInput" rows="4" placeholder="Сызрань, Березники, Нефтекамск, Альметьевск, Ковров, Муром"></textarea>
+          
+          <div class="presets-box">
+            <div class="presets-header">
+              <span>Быстрый выбор небольших городов:</span>
+              <button type="button" id="addAllSmallCitiesBtn" class="btn-link">Добавить все (25 городов)</button>
+            </div>
+            <div class="city-chips" id="cityChips"></div>
+          </div>
         </div>
 
         <div class="form-group">
@@ -49,20 +56,30 @@
 
       <div class="grid-2">
         <div class="form-group">
-          <label for="stopWords">Стоп-слова (исключать B2B и «только рисуют»)</label>
-          <textarea id="stopWords" rows="2">офсет, упаковк, этикетк, тираж от 1000, гофрокартон, b2b, полиграфия для бизнеса, рисую на заказ, иллюстратор, скетч, цифровой художник, только отрисовка, шарж от руки</textarea>
+          <label for="stopWords">Стоп-слова (исключать B2B и только рисующих)</label>
+          <textarea id="stopWords" rows="3">офсет, упаковк, этикетк, тираж от 1000, гофрокартон, b2b, полиграфия для бизнеса, рисую на заказ, иллюстратор, скетч, цифровой художник, только отрисовка, шарж от руки</textarea>
         </div>
 
         <div class="form-group">
-          <label for="templateOffer">Базовый шаблон сообщения (подставится под печать и стиль)</label>
-          <textarea id="templateOffer" rows="2">Здравствуйте! Видим, что у вас своя студия печати ({PRINT_TECH}) и готовые решения к праздникам/дню рождения ({STYLES}) в г. {CITY}...</textarea>
+          <label for="templateOffer">Шаблон оффера (автоматически чистится от длинных тире, кавычек и звёздочек)</label>
+          <textarea id="templateOffer" rows="6">Добрый день!
+Меня зовут Дмитрий, посмотрел работы вашей студии{CITY_PART}.
+Сделал удобный каталог на 100 промптов, который за минуту превращает фото клиента в портрет в стиле GTA 6 для печати {PRINT_PART}.
+GTA 6 только что вышла (19 ноября 2026 года), хайп сейчас на абсолютном пике, думаю это золотая жила, которую нужно использовать прямо сейчас, пока конкуренты не проснулись.
+Прикрепил видео и примеры.
+Примеры:
+https://disk.yandex.ru/d/f6nKYJIUB1fJiQ
+Видео:
+https://disk.yandex.ru/i/Bcop7AwiN0Fh8A
+Если интересно добавить такую услугу себе, напишите мне, расскажу детали.</textarea>
+          <small>Доступные теги: <code>{PRINT_PART}</code> (ассортимент студии), <code>{CITY_PART}</code> (город), <code>{STUDIO_NAME}</code> (название).</small>
         </div>
       </div>
 
       <div class="checkbox-row">
         <label class="checkbox-label">
           <input type="checkbox" id="strictHolidayFilter" />
-          <span>Строгий режим: оставлять только тех, у кого в описании или последних постах явно упомянуты <strong>праздники / день рождения / стили</strong></span>
+          <span>Строгий режим: оставлять только тех, у кого в описании или постах явно упомянуты праздники, день рождения или стили</span>
         </label>
       </div>
 
@@ -87,17 +104,16 @@
         <table id="resultsTable">
           <thead>
             <tr>
-              <th>Компания / ВК</th>
-              <th>Город</th>
+              <th>Студия / Город</th>
               <th>Что печатают и стили</th>
-              <th>Последний пост</th>
-              <th>Сайт / ТГ</th>
-              <th>Контакты админа</th>
+              <th>Пост</th>
+              <th>Контакты / Сайт</th>
+              <th>Готовый оффер и отправка на vk.ru</th>
             </tr>
           </thead>
           <tbody id="resultsBody">
             <tr>
-              <td colspan="6" class="empty-state">Укажите города, вставьте токен и нажмите «Найти и проверить студии».</td>
+              <td colspan="5" class="empty-state">Выберите города, вставьте токен и нажмите Найти и проверить студии.</td>
             </tr>
           </tbody>
         </table>
@@ -106,10 +122,11 @@
 
     <section class="card log-card">
       <h3>Лог поиска и фильтрации</h3>
-      <pre id="logBox">Готов к работе. Введите VK_TOKEN и список городов.</pre>
+      <pre id="logBox">Готов к работе. Введите VK_TOKEN и выберите города.</pre>
     </section>
   </div>
 
+  <div id="toast" class="toast">Текст оффера скопирован в буфер обмена!</div>
   <script src="app.js"></script>
 </body>
 </html>
