@@ -24,7 +24,7 @@
         <div class="form-group">
           <label for="daysLimit">Макс. возраст последнего поста (дней)</label>
           <input type="number" id="daysLimit" value="14" min="1" max="365" />
-          <small>По умолчанию 14 дней. Заброшенные паблики отсеиваются автоматически.</small>
+          <small>По умолчанию 14 дней: свежий пост не старше лимита, а активность группы охватывает минимум 2 недели.</small>
         </div>
       </div>
 
@@ -36,7 +36,7 @@
           <div class="presets-box">
             <div class="presets-header">
               <span>Быстрый выбор небольших городов:</span>
-              <button type="button" id="addAllSmallCitiesBtn" class="btn-link">Добавить все (25 городов)</button>
+              <span class="preset-actions"><button type="button" id="addSmallCitiesBtn" class="btn-link">+ Малые</button> · <button type="button" id="addMediumCitiesBtn" class="btn-link">+ Средние</button> · <button type="button" id="addAllCitiesBtn" class="btn-link">+ Все</button></span>
             </div>
             <div class="city-chips" id="cityChips"></div>
           </div>

@@ -7,8 +7,16 @@ VK_TOKEN = "ВАШ_ПОЛЬЗОВАТЕЛЬСКИЙ_ТОКЕН_ПРИЛОЖЕН�
 API_VERSION = "5.199"
 
 CITIES = [
+    # Малые города
     "Сызрань", "Березники", "Нефтекамск", "Альметьевск", "Ковров",
-    "Муром", "Армавир", "Пятигорск", "Миасс", "Златоуст"
+    "Муром", "Армавир", "Пятигорск", "Миасс", "Златоуст",
+    "Каменск-Уральский", "Рыбинск", "Северодвинск", "Елец", "Балаково",
+    "Новомосковск", "Димитровград", "Первоуральск", "Невинномысск", "Октябрьский",
+    "Камышин", "Арзамас", "Ачинск", "Ноябрьск", "Евпатория",
+    # Средние города
+    "Киров", "Тольятти", "Набережные Челны", "Ульяновск", "Рязань",
+    "Ижевск", "Ярославль", "Оренбург", "Томск", "Кемерово",
+    "Новокузнецк", "Пенза", "Липецк", "Тула", "Курск"
 ]
 
 SEARCH_QUERIES = [
@@ -130,17 +138,21 @@ def check_group(gid, fallback_city):
 
     r_wall = requests.get("https://api.vk.com/method/wall.get", params={
         "owner_id": -gid,
-        "count": 5,
+        "count": 20,
         "access_token": VK_TOKEN,
         "v": API_VERSION
     }).json()
 
     items = r_wall.get("response", {}).get("items", [])
-    if not items:
+    if len(items) < 2:
         return None
 
-    latest_post_date = max(item["date"] for item in items)
-    if latest_post_date < cutoff_timestamp:
+    post_dates = [item["date"] for item in items if item.get("date")]
+    latest_post_date = max(post_dates)
+    earliest_recent_date = min(post_dates)
+    activity_span_days = (latest_post_date - earliest_recent_date) // 86400
+
+    if latest_post_date < cutoff_timestamp or activity_span_days < 14:
         return None
 
     recent_texts = " ".join(item.get("text", "").lower() for item in items)

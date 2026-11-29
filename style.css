@@ -396,3 +396,13 @@ pre {
   opacity: 1;
   transform: translateY(0);
 }
+
+.preset-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.city-chip.med {
+  border-color: #93c5fd;
+  background: #f0f9ff;
+}

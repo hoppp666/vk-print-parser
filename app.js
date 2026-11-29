@@ -1,12 +1,23 @@
 const API_VERSION = "5.199";
 
-// Подборка небольших городов России (население ~30–150 тыс. чел.)
+// Малые города России (население ~25–150 тыс. чел.)
 const SMALL_CITIES_PRESET = [
   "Сызрань", "Березники", "Нефтекамск", "Альметьевск", "Ковров",
   "Муром", "Армавир", "Пятигорск", "Миасс", "Златоуст",
   "Каменск-Уральский", "Рыбинск", "Северодвинск", "Елец", "Балаково",
   "Новомосковск", "Димитровград", "Первоуральск", "Невинномысск", "Октябрьский",
-  "Камышин", "Арзамас", "Ачинск", "Ноябрьск", "Евпатория"
+  "Камышин", "Арзамас", "Ачинск", "Ноябрьск", "Евпатория",
+  "Котлас", "Ухта", "Глазов", "Воткинск", "Чайковский",
+  "Бугульма", "Зеленодольск", "Салават", "Стерлитамак", "Копейск"
+];
+
+// Средние города России (население ~150–700 тыс. чел.)
+const MEDIUM_CITIES_PRESET = [
+  "Киров", "Тольятти", "Набережные Челны", "Ульяновск", "Рязань",
+  "Ижевск", "Ярославль", "Оренбург", "Томск", "Кемерово",
+  "Новокузнецк", "Пенза", "Липецк", "Тула", "Курск",
+  "Тверь", "Иваново", "Брянск", "Белгород", "Ставрополь",
+  "Сочи", "Магнитогорск", "Нижний Тагил", "Сургут", "Череповец"
 ];
 
 // Признаки реальной студии печати (а не просто художника/иллюстратора)
@@ -49,7 +60,9 @@ const templateInput = document.getElementById("templateOffer");
 const strictHolidayInput = document.getElementById("strictHolidayFilter");
 
 const cityChipsContainer = document.getElementById("cityChips");
-const addAllSmallCitiesBtn = document.getElementById("addAllSmallCitiesBtn");
+const addSmallCitiesBtn = document.getElementById("addSmallCitiesBtn");
+const addMediumCitiesBtn = document.getElementById("addMediumCitiesBtn");
+const addAllCitiesBtn = document.getElementById("addAllCitiesBtn");
 
 const startBtn = document.getElementById("startBtn");
 const stopBtn = document.getElementById("stopBtn");
@@ -85,8 +98,26 @@ SMALL_CITIES_PRESET.forEach(city => {
   cityChipsContainer.appendChild(chip);
 });
 
-addAllSmallCitiesBtn.addEventListener("click", () => {
+MEDIUM_CITIES_PRESET.forEach(city => {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "city-chip med";
+  chip.textContent = `+ ${city}`;
+  chip.addEventListener("click", () => addCityToInput(city));
+  cityChipsContainer.appendChild(chip);
+});
+
+addSmallCitiesBtn.addEventListener("click", () => {
   SMALL_CITIES_PRESET.forEach(city => addCityToInput(city));
+});
+
+addMediumCitiesBtn.addEventListener("click", () => {
+  MEDIUM_CITIES_PRESET.forEach(city => addCityToInput(city));
+});
+
+addAllCitiesBtn.addEventListener("click", () => {
+  SMALL_CITIES_PRESET.forEach(city => addCityToInput(city));
+  MEDIUM_CITIES_PRESET.forEach(city => addCityToInput(city));
 });
 
 if (localStorage.getItem("vk_parser_token")) {
@@ -464,7 +495,7 @@ startBtn.addEventListener("click", async () => {
 
       const wallRes = await callVkApi("wall.get", {
         owner_id: -gid,
-        count: 5,
+        count: 20,
         access_token: token
       });
 
@@ -474,13 +505,24 @@ startBtn.addEventListener("click", async () => {
       }
 
       const items = wallRes.response?.items || [];
-      if (items.length === 0) {
+      if (items.length < 2) {
+        log(`[Отсев: мало постов для проверки 2 недель активности] ${name}`);
         await sleep(350);
         continue;
       }
 
-      const latestPostDate = Math.max(...items.map(it => it.date));
+      const postDates = items.map(it => it.date).filter(Boolean);
+      const latestPostDate = Math.max(...postDates);
+      const earliestRecentDate = Math.min(...postDates);
+      const activitySpanDays = Math.floor((latestPostDate - earliestRecentDate) / 86400);
+
       if (latestPostDate < cutoffTs) {
+        await sleep(350);
+        continue;
+      }
+
+      if (activitySpanDays < 14) {
+        log(`[Отсев: активность менее 2 недель (${activitySpanDays} дн.)] ${name}`);
         await sleep(350);
         continue;
       }
