@@ -1,50 +1,61 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VK Автопоиск: Студии печати и праздников по городам</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="container">
     <header>
       <h1>Автопоиск студий печати ВК по городам и фильтрам</h1>
-      <p class="subtitle">Находит живые студии печати в малых городах, анализирует их ассортимент, готовит персональный оффер без ИИ-шаблонов и открывает диалог на vk.ru в один клик</p>
+      <p class="subtitle">Находит живые студии печати в малых и средних городах, отсеивает сетевые дубли, фильтрует по подписчикам и готовит персональный оффер для vk.ru в один клик</p>
     </header>
 
-    <section class="card">
+    <div class="card">
+      <div class="form-group">
+        <label for="vkToken">VK_TOKEN (Пользовательский токен приложения) *</label>
+        <input type="password" id="vkToken" placeholder="Вставьте ваш пользовательский access_token ВК">
+        <small>Хранится только локально в вашем браузере (localStorage).</small>
+      </div>
+
       <div class="grid-2">
         <div class="form-group">
-          <label for="vkToken">VK_TOKEN (Пользовательский токен приложения) *</label>
-          <input type="password" id="vkToken" placeholder="Вставьте ваш VK_TOKEN (vk1.a....)..." />
-          <small>Хранится только локально в вашем браузере (localStorage).</small>
+          <label for="daysLimit">Макс. возраст последнего поста (дней)</label>
+          <input type="number" id="daysLimit" value="14" min="1" max="365">
+          <small>По умолчанию 14 дней: свежий пост не старше лимита, а активность группы охватывает минимум 2 недели.</small>
         </div>
 
         <div class="form-group">
-          <label for="daysLimit">Макс. возраст последнего поста (дней)</label>
-          <input type="number" id="daysLimit" value="14" min="1" max="365" />
-          <small>По умолчанию 14 дней: свежий пост не старше лимита, а активность группы охватывает минимум 2 недели.</small>
+          <label for="minMembers">Мин. подписчиков в группе</label>
+          <input type="number" id="minMembers" value="300" min="0" step="50">
+          <small>Отсеивает пустые и заброшенные сетки. Укажите 0, чтобы брать все.</small>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="citiesInput">Города для поиска (через запятую или с новой строки) *</label>
+        <textarea id="citiesInput" rows="3" placeholder="Например: Сызрань, Березники, Киров, Тольятти"></textarea>
+        <div class="presets-box">
+          <div class="presets-header">
+            <span>Быстрый выбор небольших и средних городов:</span>
+            <div class="preset-actions">
+              <button type="button" class="btn-link" id="addSmallCitiesBtn">+ Малые (55)</button>
+              <span>·</span>
+              <button type="button" class="btn-link" id="addMediumCitiesBtn">+ Средние (56)</button>
+              <span>·</span>
+              <button type="button" class="btn-link" id="addAllCitiesBtn">+ Все (111)</button>
+            </div>
+          </div>
+          <div class="city-chips" id="cityChips"></div>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="form-group">
-          <label for="citiesInput">Города для поиска (через запятую или с новой строки) *</label>
-          <textarea id="citiesInput" rows="4" placeholder="Сызрань, Березники, Нефтекамск, Альметьевск, Ковров, Муром"></textarea>
-          
-          <div class="presets-box">
-            <div class="presets-header">
-              <span>Быстрый выбор небольших городов:</span>
-              <span class="preset-actions"><button type="button" id="addSmallCitiesBtn" class="btn-link">+ Малые</button> · <button type="button" id="addMediumCitiesBtn" class="btn-link">+ Средние</button> · <button type="button" id="addAllCitiesBtn" class="btn-link">+ Все</button></span>
-            </div>
-            <div class="city-chips" id="cityChips"></div>
-          </div>
-        </div>
-
-        <div class="form-group">
           <label for="searchQueries">Поисковые фразы для ВК (по одной на строке) *</label>
-          <textarea id="searchQueries" rows="5">дрим арт портрет
+          <textarea id="searchQueries" rows="7">дрим арт портрет
 поп арт портрет
 портрет в образе
 нейропортрет на холсте
@@ -57,17 +68,17 @@
 именные подарки</textarea>
           <small>По каждой фразе в каждом выбранном городе соберётся до 100 сообществ и пройдёт строгий отбор.</small>
         </div>
-      </div>
 
-      <div class="grid-2">
         <div class="form-group">
           <label for="stopWords">Стоп-слова (исключать B2B и только рисующих)</label>
-          <textarea id="stopWords" rows="3">офсет, упаковк, этикетк, тираж от 1000, гофрокартон, b2b, полиграфия для бизнеса, рисую на заказ, иллюстратор, скетч, цифровой художник, только отрисовка, шарж от руки</textarea>
+          <textarea id="stopWords" rows="7">офсет, упаковк, этикетк, тираж от 1000, гофрокартон, b2b, полиграфия для бизнеса, рисую на заказ, иллюстратор, скетч, цифровой художник, только отрисовка, шарж от руки</textarea>
+          <small>Если любое из слов есть в названии, статусе или описании, группа пропускается.</small>
         </div>
+      </div>
 
-        <div class="form-group">
-          <label for="templateOffer">Шаблон оффера (автоматически чистится от длинных тире, кавычек и звёздочек)</label>
-<textarea id="templateOffer" rows="6">Добрый день!
+      <div class="form-group">
+        <label for="templateOffer">Шаблон оффера (автоматически чистится от длинных тире, кавычек и звёздочек)</label>
+        <textarea id="templateOffer" rows="8">Добрый день!
 Меня зовут Дмитрий, посмотрел работы вашей группы.
 Собрал понятный интерактивный каталог на 100 промптов, который за минуту превращает фото клиента в портрет в стиле GTA 6 для печати {PRINT_PART}.
 GTA 6 недавно вышла (19 ноября 2026 года), хайп сейчас на абсолютном пике, думаю это золотая жила, которую нужно использовать прямо сейчас.
@@ -77,22 +88,21 @@ https://drive.google.com/drive/folders/1c7PZRvRPS34jNvCfQbKWx97u-AV-SQXD?usp=dri
 Видео:
 https://drive.google.com/file/d/1iun_3jVCK1uFJ9nHIx7TKk7AYhP6nek7/view?usp=sharing
 Если интересно добавить такую услугу себе, напишите мне, расскажу детали.</textarea>
-          <small>Доступные теги: <code>{PRINT_PART}</code> (ассортимент студии), <code>{CITY_PART}</code> (город), <code>{STUDIO_NAME}</code> (название).</small>
-        </div>
+        <small>Доступные теги: <code>{PRINT_PART}</code> (ассортимент студии), <code>{CITY_PART}</code> (город), <code>{STUDIO_NAME}</code> (название).</small>
       </div>
 
       <div class="checkbox-row">
         <label class="checkbox-label">
-          <input type="checkbox" id="strictHolidayFilter" />
+          <input type="checkbox" id="strictHolidayFilter" checked>
           <span>Строгий режим: оставлять только тех, у кого в описании или постах явно упомянуты праздники, день рождения или стили</span>
         </label>
       </div>
 
       <div class="actions">
-        <button id="startBtn" class="btn primary">Найти и проверить студии</button>
-        <button id="stopBtn" class="btn danger" disabled>Остановить</button>
-        <button id="downloadTxtBtn" class="btn success" disabled>Скачать базу (.TXT)</button>
-        <button id="downloadCsvBtn" class="btn secondary" disabled>Скачать таблицу (.CSV)</button>
+        <button type="button" class="btn primary" id="startBtn">Найти и проверить студии</button>
+        <button type="button" class="btn danger" id="stopBtn" disabled>Остановить</button>
+        <button type="button" class="btn success" id="downloadTxtBtn" disabled>Скачать базу (.TXT)</button>
+        <button type="button" class="btn secondary" id="downloadCsvBtn" disabled>Скачать таблицу (.CSV)</button>
       </div>
 
       <div class="progress-wrapper" id="progressWrapper" style="display:none;">
@@ -101,15 +111,15 @@ https://drive.google.com/file/d/1iun_3jVCK1uFJ9nHIx7TKk7AYhP6nek7/view?usp=shari
         </div>
         <div class="progress-stats" id="progressStats">Подготовка...</div>
       </div>
-    </section>
+    </div>
 
-    <section class="card">
+    <div class="card">
       <h2>Найденные студии печати (<span id="foundCount">0</span>)</h2>
       <div class="table-responsive">
-        <table id="resultsTable">
+        <table>
           <thead>
             <tr>
-              <th>Студия / Город</th>
+              <th>Студия / Город / Подп.</th>
               <th>Что печатают и стили</th>
               <th>Пост</th>
               <th>Контакты / Сайт</th>
@@ -118,20 +128,20 @@ https://drive.google.com/file/d/1iun_3jVCK1uFJ9nHIx7TKk7AYhP6nek7/view?usp=shari
           </thead>
           <tbody id="resultsBody">
             <tr>
-              <td colspan="5" class="empty-state">Выберите города, вставьте токен и нажмите Найти и проверить студии.</td>
+              <td colspan="5" class="empty-state">Выберите города, вставьте токен и нажмите «Найти и проверить студии».</td>
             </tr>
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
 
-    <section class="card log-card">
+    <div class="card log-card">
       <h3>Лог поиска и фильтрации</h3>
       <pre id="logBox">Готов к работе. Введите VK_TOKEN и выберите города.</pre>
-    </section>
+    </div>
   </div>
 
-  <div id="toast" class="toast">Текст оффера скопирован в буфер обмена!</div>
+  <div class="toast" id="toast">Текст оффера скопирован в буфер обмена!</div>
   <script src="app.js"></script>
 </body>
 </html>
