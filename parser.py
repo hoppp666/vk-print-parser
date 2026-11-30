@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 VK_TOKEN = "ВАШ_ПОЛЬЗОВАТЕЛЬСКИЙ_ТОКЕН_ПРИЛОЖЕНИЯ_ВК"
 API_VERSION = "5.199"
+MIN_MEMBERS = 300  # Минимальное количество подписчиков
 
 CITIES = [
     # Малые города
@@ -33,7 +34,6 @@ CITIES = [
     "Мурманск", "Петрозаводск", "Кострома", "Нижневартовск", "Новороссийск", "Йошкар-Ола"
 ]
 
-
 SEARCH_QUERIES = [
     "дрим арт портрет",
     "поп арт портрет",
@@ -54,12 +54,6 @@ PRINT_STUDIO_MARKERS = [
     "подрамник", "фотосалон", "фотоцентр", "копицентр", "напечатать", "изготовление фото"
 ]
 
-DRAW_ONLY_MARKERS = [
-    "рисую на заказ", "нарисую портрет", "от руки", "акварель", "маслом",
-    "карандаш", "скетч", "иллюстратор", "цифровой художник", "прорисовка",
-    "шарж", "арт-портрет от руки", "рисунок по фото"
-]
-
 PRINT_TECH_KEYWORDS = {
     "холсты и портреты": ["холст", "подрамник", "модульн", "фотокартин"],
     "кружки, футболки и сувениры": ["кружк", "футболк", "сувенир", "чехл", "брелок", "подушк", "свитшот", "худи"],
@@ -78,6 +72,21 @@ STOP_WORDS = [
 ]
 
 cutoff_timestamp = int((datetime.now() - timedelta(days=14)).timestamp())
+seen_brands = set()
+seen_admins = set()
+seen_sites = set()
+
+def normalize_brand_name(name, city_title):
+    clean = name.lower()
+    cities_to_strip = set([c.lower() for c in CITIES] + [city_title.lower()])
+    for c in cities_to_strip:
+        if len(c) > 2:
+            stem = c[:-1] if len(c) > 5 else c
+            clean = re.sub(rf"(^|[\s|,\-–—.()«»\"'])(г\.?\s*|в\s+)?{re.escape(stem)}[а-яё\-]*", " ", clean)
+    clean = re.sub(r"[|•·—–\-/\\()«»\"':;.,!?]", " ", clean)
+    clean = re.sub(r"\b(г|город|студия|печати|печать|на|холсте|холстах|фото|подарки|подарков|сувениры|мастерская|типография|полиграфия)\b", " ", clean)
+    clean = re.sub(r"\s+", " ", clean).strip()
+    return clean or name.lower().strip()
 
 def sanitize_offer(text):
     text = re.sub(r"[—–]", "-", text)
@@ -95,7 +104,7 @@ def build_print_part(print_tech):
         return "на кружках, футболках и сувенирах"
     return "на холстах и сувенирах"
 
-def make_offer(city, print_tech):
+def make_offer(print_tech):
     print_part = build_print_part(print_tech)
     raw = (
         f"Добрый день!\n"
@@ -140,7 +149,7 @@ def search_groups(city_id, query):
 def check_group(gid, fallback_city):
     r_info = requests.get("https://api.vk.com/method/groups.getById", params={
         "group_id": gid,
-        "fields": "description,status,site,contacts,city",
+        "fields": "description,status,site,contacts,city,members_count",
         "access_token": VK_TOKEN,
         "v": API_VERSION
     }).json()
@@ -150,8 +159,34 @@ def check_group(gid, fallback_city):
 
     group = r_info["response"]["groups"][0]
     name = group.get("name", "")
-    desc = (group.get("description", "") + " " + group.get("status", "") + " " + name).lower()
+    members_count = group.get("members_count", 0)
 
+    if MIN_MEMBERS > 0 and members_count < MIN_MEMBERS:
+        return None
+
+    city_title = group.get("city", {}).get("title", fallback_city)
+    brand_key = normalize_brand_name(name, city_title)
+    if len(brand_key) >= 3 and brand_key in seen_brands:
+        return None
+
+    contacts_list = []
+    admin_uid = None
+    for c in group.get("contacts", []):
+        if "user_id" in c:
+            if not admin_uid:
+                admin_uid = c["user_id"]
+            contacts_list.append(f"https://vk.ru/id{c['user_id']} ({c.get('desc', 'админ')})")
+        elif "phone" in c:
+            contacts_list.append(c["phone"])
+
+    site = group.get("site", "Нет")
+    clean_site = re.sub(r"^https?://(www\.)?", "", site.lower()).rstrip("/")
+    if admin_uid and admin_uid in seen_admins:
+        return None
+    if clean_site and clean_site != "нет" and "vk.com" not in clean_site and "vk.ru" not in clean_site and clean_site in seen_sites:
+        return None
+
+    desc = (group.get("description", "") + " " + group.get("status", "") + " " + name).lower()
     if any(sw in desc for sw in STOP_WORDS):
         return None
 
@@ -180,29 +215,25 @@ def check_group(gid, fallback_city):
     if not any(m in full_text for m in PRINT_STUDIO_MARKERS):
         return None
 
+    if len(brand_key) >= 3:
+        seen_brands.add(brand_key)
+    if admin_uid:
+        seen_admins.add(admin_uid)
+    if clean_site and clean_site != "нет" and "vk.com" not in clean_site and "vk.ru" not in clean_site:
+        seen_sites.add(clean_site)
+
     print_tech = [k for k, words in PRINT_TECH_KEYWORDS.items() if any(w in full_text for w in words)] or ["студия печати / сувениры"]
     holiday_styles = [k for k, words in HOLIDAY_STYLE_KEYWORDS.items() if any(w in full_text for w in words)] or ["праздничная / подарочная печать"]
 
-    contacts_list = []
-    admin_uid = None
-    for c in group.get("contacts", []):
-        if "user_id" in c:
-            if not admin_uid:
-                admin_uid = c["user_id"]
-            contacts_list.append(f"https://vk.ru/id{c['user_id']} ({c.get('desc', 'админ')})")
-        elif "phone" in c:
-            contacts_list.append(c["phone"])
-
     last_date_str = datetime.fromtimestamp(latest_post_date).strftime("%Y-%m-%d")
-    city_title = group.get("city", {}).get("title", fallback_city)
-    site = group.get("site", "Нет")
     vk_url = f"https://vk.ru/{group.get('screen_name', f'club{gid}')}"
     dialog_url = f"https://vk.ru/im?sel={admin_uid}" if admin_uid else f"https://vk.ru/im?sel=-{gid}"
-    offer = make_offer(city_title, print_tech)
+    offer = make_offer(print_tech)
 
     return (
         f"Название: {name}\n"
         f"Город: {city_title}\n"
+        f"Подписчиков: {members_count}\n"
         f"Что печатают: {', '.join(print_tech)}\n"
         f"Праздники и стили: {', '.join(holiday_styles)}\n"
         f"Дата последнего поста: {last_date_str}\n"
@@ -235,4 +266,4 @@ if __name__ == "__main__":
     with open("baza_studii_pechati_vkru.txt", "w", encoding="utf-8") as f:
         f.writelines(results)
 
-    print(f"Готово! Сохранено активных студий: {len(results)}")
+    print(f"Готово! Сохранено уникальных активных студий: {len(results)}")
