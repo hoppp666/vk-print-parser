@@ -104,9 +104,9 @@ def make_offer(city, print_tech):
         f"GTA 6 недавно вышла (19 ноября 2026 года), хайп сейчас на абсолютном пике, думаю это золотая жила, которую нужно использовать прямо сейчас.\n"
         f"Прикрепил видео и примеры.\n"
         f"Примеры:\n"
-        f"https://disk.yandex.ru/d/f6nKYJIUB1fJiQ\n"
+        f"https://drive.google.com/drive/folders/1c7PZRvRPS34jNvCfQbKWx97u-AV-SQXD?usp=drive_link\n"
         f"Видео:\n"
-        f"https://disk.yandex.ru/i/Bcop7AwiN0Fh8A\n"
+        f"https://drive.google.com/file/d/1iun_3jVCK1uFJ9nHIx7TKk7AYhP6nek7/view?usp=sharing\n"
         f"Если интересно добавить такую услугу себе, напишите мне, расскажу детали."
     )
     return sanitize_offer(raw)
