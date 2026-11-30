@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 VK_TOKEN = "ВАШ_ПОЛЬЗОВАТЕЛЬСКИЙ_ТОКЕН_ПРИЛОЖЕНИЯ_ВК"
 API_VERSION = "5.199"
-MIN_MEMBERS = 300  # Минимальное количество подписчиков
+MIN_MEMBERS = 1000  # Минимальное количество подписчиков
 
 CITIES = [
     # Малые города
@@ -76,6 +76,28 @@ seen_brands = set()
 seen_admins = set()
 seen_sites = set()
 
+def match_target_city(group, resolved_cities_map):
+    g_city = group.get("city") or {}
+    g_cid = g_city.get("id")
+    g_ctitle = g_city.get("title", "").strip()
+
+    if g_cid or g_ctitle:
+        if g_cid in resolved_cities_map:
+            return resolved_cities_map[g_cid]
+        for title in resolved_cities_map.values():
+            if title.lower() == g_ctitle.lower():
+                return title
+        return None
+
+    text_to_scan = f"{group.get('name', '')} {group.get('status', '')} {group.get('description', '')}".lower()
+    for title in resolved_cities_map.values():
+        c_low = title.lower()
+        stem = c_low[:-1] if len(c_low) > 5 else c_low
+        if re.search(rf"(^|[^а-яё]){re.escape(stem)}[а-яё]{{0,3}}([^а-яё]|$)", text_to_scan):
+            return title
+
+    return None
+
 def normalize_brand_name(name, city_title):
     clean = name.lower()
     cities_to_strip = set([c.lower() for c in CITIES] + [city_title.lower()])
@@ -120,7 +142,7 @@ def make_offer(print_tech):
     )
     return sanitize_offer(raw)
 
-def get_city_id(city_name):
+def get_city_info(city_name):
     res = requests.get("https://api.vk.com/method/database.getCities", params={
         "country_id": 1,
         "q": city_name,
@@ -133,8 +155,8 @@ def get_city_id(city_name):
         return None
     for c in items:
         if c["title"].lower() == city_name.lower():
-            return c["id"]
-    return items[0]["id"]
+            return c
+    return items[0]
 
 def search_groups(city_id, query):
     res = requests.get("https://api.vk.com/method/groups.search", params={
@@ -146,7 +168,7 @@ def search_groups(city_id, query):
     }).json()
     return [g["id"] for g in res.get("response", {}).get("items", []) if not g.get("is_closed")]
 
-def check_group(gid, fallback_city):
+def check_group(gid, resolved_cities_map):
     r_info = requests.get("https://api.vk.com/method/groups.getById", params={
         "group_id": gid,
         "fields": "description,status,site,contacts,city,members_count",
@@ -161,11 +183,14 @@ def check_group(gid, fallback_city):
     name = group.get("name", "")
     members_count = group.get("members_count", 0)
 
+    matched_city = match_target_city(group, resolved_cities_map)
+    if not matched_city:
+        return None
+
     if MIN_MEMBERS > 0 and members_count < MIN_MEMBERS:
         return None
 
-    city_title = group.get("city", {}).get("title", fallback_city)
-    brand_key = normalize_brand_name(name, city_title)
+    brand_key = normalize_brand_name(name, matched_city)
     if len(brand_key) >= 3 and brand_key in seen_brands:
         return None
 
@@ -232,7 +257,7 @@ def check_group(gid, fallback_city):
 
     return (
         f"Название: {name}\n"
-        f"Город: {city_title}\n"
+        f"Город: {matched_city}\n"
         f"Подписчиков: {members_count}\n"
         f"Что печатают: {', '.join(print_tech)}\n"
         f"Праздники и стили: {', '.join(holiday_styles)}\n"
@@ -246,19 +271,23 @@ def check_group(gid, fallback_city):
     )
 
 if __name__ == "__main__":
-    candidates = {}
+    resolved_cities_map = {}
     for city in CITIES:
-        cid = get_city_id(city)
-        if not cid:
-            continue
+        c_info = get_city_info(city)
+        if c_info:
+            resolved_cities_map[c_info["id"]] = c_info["title"]
+        time.sleep(0.35)
+
+    candidates = set()
+    for cid in resolved_cities_map:
         for q in SEARCH_QUERIES:
             for gid in search_groups(cid, q):
-                candidates[gid] = city
+                candidates.add(gid)
             time.sleep(0.35)
 
     results = []
-    for gid, fallback_city in candidates.items():
-        entry = check_group(gid, fallback_city)
+    for gid in candidates:
+        entry = check_group(gid, resolved_cities_map)
         if entry:
             results.append(entry)
         time.sleep(0.35)
