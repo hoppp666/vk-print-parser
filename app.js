@@ -90,6 +90,46 @@ const foundCount = document.getElementById("foundCount");
 const logBox = document.getElementById("logBox");
 const toastEl = document.getElementById("toast");
 
+function syncCityChipsState() {
+  const activeSet = new Set(
+    citiesInput.value
+      .split(/[,\n]+/)
+      .map(c => c.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  cityChipsContainer.querySelectorAll(".city-chip").forEach(chip => {
+    const cityName = chip.dataset.city;
+    if (activeSet.has(cityName.toLowerCase())) {
+      chip.textContent = `✓ ${cityName}`;
+      chip.style.background = "#dbeafe";
+      chip.style.borderColor = "#2563eb";
+      chip.style.color = "#1e40af";
+      chip.style.fontWeight = "600";
+    } else {
+      chip.textContent = `+ ${cityName}`;
+      chip.style.background = "";
+      chip.style.borderColor = "";
+      chip.style.color = "";
+      chip.style.fontWeight = "";
+    }
+  });
+}
+
+function toggleCityInInput(cityName) {
+  const existing = citiesInput.value
+    .split(/[,\n]+/)
+    .map(c => c.trim())
+    .filter(Boolean);
+  const idx = existing.findIndex(c => c.toLowerCase() === cityName.toLowerCase());
+  if (idx === -1) {
+    existing.push(cityName);
+  } else {
+    existing.splice(idx, 1);
+  }
+  citiesInput.value = existing.join(", ");
+  syncCityChipsState();
+}
+
 function addCityToInput(cityName) {
   const existing = citiesInput.value
     .split(/[,\n]+/)
@@ -99,14 +139,16 @@ function addCityToInput(cityName) {
     existing.push(cityName);
     citiesInput.value = existing.join(", ");
   }
+  syncCityChipsState();
 }
 
 SMALL_CITIES_PRESET.forEach(city => {
   const chip = document.createElement("button");
   chip.type = "button";
   chip.className = "city-chip";
+  chip.dataset.city = city;
   chip.textContent = `+ ${city}`;
-  chip.addEventListener("click", () => addCityToInput(city));
+  chip.addEventListener("click", () => toggleCityInInput(city));
   cityChipsContainer.appendChild(chip);
 });
 
@@ -114,10 +156,14 @@ MEDIUM_CITIES_PRESET.forEach(city => {
   const chip = document.createElement("button");
   chip.type = "button";
   chip.className = "city-chip med";
+  chip.dataset.city = city;
   chip.textContent = `+ ${city}`;
-  chip.addEventListener("click", () => addCityToInput(city));
+  chip.addEventListener("click", () => toggleCityInInput(city));
   cityChipsContainer.appendChild(chip);
 });
+
+citiesInput.addEventListener("input", syncCityChipsState);
+syncCityChipsState();
 
 addSmallCitiesBtn.addEventListener("click", () => {
   SMALL_CITIES_PRESET.forEach(city => addCityToInput(city));
@@ -162,6 +208,41 @@ function sanitizeOfferText(text) {
     .replace(/[«»"“”„*]/g, "")
     .replace(/ {2,}/g, " ")
     .trim();
+}
+
+// Строгая проверка принадлежности группы к выбранным городам
+function matchTargetCity(group, targetCityObj, allResolvedCities) {
+  const groupCityId = group.city?.id;
+  const groupCityTitle = (group.city?.title || "").trim();
+
+  // 1. Если в настройках сообщества ВК явно указан город:
+  if (groupCityId || groupCityTitle) {
+    const matchedById = allResolvedCities.find(c => c.id === groupCityId);
+    if (matchedById) return matchedById.title;
+
+    const matchedByName = allResolvedCities.find(
+      c => c.title.toLowerCase() === groupCityTitle.toLowerCase()
+    );
+    if (matchedByName) return matchedByName.title;
+
+    // Город указан, но он чужой (например, Москва или СПб) — отклоняем
+    return null;
+  }
+
+  // 2. Если город в профиле группы не заполнен, ищем упоминание целевого города в названии/статусе/описании
+  const textToScan = `${group.name || ""} ${group.status || ""} ${group.description || ""}`.toLowerCase();
+  for (const cObj of allResolvedCities) {
+    const cLow = cObj.title.toLowerCase();
+    const stem = cLow.length > 5 ? cLow.slice(0, -1) : cLow;
+    const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`(^|[^а-яё])${escaped}[а-яё]{0,3}([^а-яё]|$)`, "i");
+    if (regex.test(textToScan)) {
+      return cObj.title;
+    }
+  }
+
+  // Ни в настройках, ни в тексте нет нужного города — отклоняем
+  return null;
 }
 
 // Очищаем название группы от города и приставок, чтобы отсеивать сетевые дубли
@@ -423,7 +504,7 @@ startBtn.addEventListener("click", async () => {
     return;
   }
 
-  log(`Этап 2: Поиск сообществ по ${resolvedCities.length} городам и ${uniqueQueries.length} запросам...`);
+  log(`Этап 2: Поиск сообществ строго по городам: ${resolvedCities.map(c => c.title).join(", ")}...`);
   const candidatesMap = new Map();
   const totalSearchSteps = resolvedCities.length * uniqueQueries.length;
   let searchStep = 0;
@@ -463,7 +544,7 @@ startBtn.addEventListener("click", async () => {
                 if (p.owner_id && p.owner_id < 0) {
                   const gid = Math.abs(p.owner_id);
                   if (!candidatesMap.has(gid)) {
-                    candidatesMap.set(gid, { id: gid, fallbackCity: city.title });
+                    candidatesMap.set(gid, { id: gid, targetCity: city });
                     addedFromNf++;
                   }
                 }
@@ -475,7 +556,7 @@ startBtn.addEventListener("click", async () => {
           const items = searchRes.response?.items || [];
           for (const g of items) {
             if (!g.is_closed && !candidatesMap.has(g.id)) {
-              candidatesMap.set(g.id, { id: g.id, fallbackCity: city.title });
+              candidatesMap.set(g.id, { id: g.id, targetCity: city });
             }
           }
         }
@@ -488,7 +569,7 @@ startBtn.addEventListener("click", async () => {
   }
 
   const candidateList = Array.from(candidatesMap.values());
-  log(`Этап 3: Проверка ${candidateList.length} уникальных открытых групп по фильтрам...`);
+  log(`Этап 3: Проверка ${candidateList.length} уникальных открытых групп по городу и фильтрам...`);
 
   for (let i = 0; i < candidateList.length; i++) {
     if (!isRunning) {
@@ -523,24 +604,32 @@ startBtn.addEventListener("click", async () => {
       const name = group.name || `club${gid}`;
       const membersCount = group.members_count || 0;
 
-      // 1. Проверка минимального количества подписчиков
+      // 1. Жёсткая проверка соответствия выбранным городам
+      const matchedCity = matchTargetCity(group, cand.targetCity, resolvedCities);
+      if (!matchedCity) {
+        const realCity = group.city?.title || "город не указан";
+        log(`[Отсев: чужой город (${realCity})] ${name}`);
+        await sleep(350);
+        continue;
+      }
+
+      // 2. Проверка минимального количества подписчиков
       if (minMembers > 0 && membersCount < minMembers) {
         log(`[Отсев: мало подписчиков (${membersCount} < ${minMembers})] ${name}`);
         await sleep(350);
         continue;
       }
 
-      const city = group.city?.title || cand.fallbackCity || "Не указан";
-      const brandKey = normalizeBrandName(name, city, uniqueCityNames);
+      const brandKey = normalizeBrandName(name, matchedCity, uniqueCityNames);
 
-      // 2. Проверка сетевого дубля по названию бренда без города
+      // 3. Проверка сетевого дубля по названию бренда без города
       if (brandKey.length >= 3 && seenBrands.has(brandKey)) {
-        log(`[Отсев: сетевой дубль по названию "${brandKey}"] ${name} (${city})`);
+        log(`[Отсев: сетевой дубль по названию "${brandKey}"] ${name} (${matchedCity})`);
         await sleep(350);
         continue;
       }
 
-      // 3. Проверка сетевого дубля по контактам админа и сайту
+      // 4. Проверка сетевого дубля по контактам админа и сайту
       const contactsArr = [];
       let adminUserId = null;
       for (const c of (group.contacts || [])) {
@@ -556,12 +645,12 @@ startBtn.addEventListener("click", async () => {
 
       const cleanSite = (group.site || "").toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
       if (adminUserId && seenAdmins.has(adminUserId)) {
-        log(`[Отсев: сетевой дубль (общий админ id${adminUserId})] ${name} (${city})`);
+        log(`[Отсев: сетевой дубль (общий админ id${adminUserId})] ${name} (${matchedCity})`);
         await sleep(350);
         continue;
       }
       if (cleanSite && !cleanSite.includes("vk.com") && !cleanSite.includes("vk.ru") && seenSites.has(cleanSite)) {
-        log(`[Отсев: сетевой дубль (общий сайт ${cleanSite})] ${name} (${city})`);
+        log(`[Отсев: сетевой дубль (общий сайт ${cleanSite})] ${name} (${matchedCity})`);
         await sleep(350);
         continue;
       }
@@ -642,7 +731,6 @@ startBtn.addEventListener("click", async () => {
         continue;
       }
 
-      // Фиксируем бренд, админа и сайт как уже добавленные
       if (brandKey.length >= 3) seenBrands.add(brandKey);
       if (adminUserId) seenAdmins.add(adminUserId);
       if (cleanSite && !cleanSite.includes("vk.com") && !cleanSite.includes("vk.ru")) {
@@ -659,7 +747,7 @@ startBtn.addEventListener("click", async () => {
       const contacts = contactsArr.length > 0 ? contactsArr.join(", ") : "через сообщения группы";
 
       const printPart = buildPrintPartPhrase(printTech);
-      const cityPart = city && city !== "Не указан" ? ` из г. ${city}` : "";
+      const cityPart = ` из г. ${matchedCity}`;
 
       const rawOffer = baseTemplate
         .replace(/\{PRINT_PART\}/g, printPart)
@@ -667,7 +755,7 @@ startBtn.addEventListener("click", async () => {
         .replace(/\{STUDIO_NAME\}/g, name)
         .replace(/\{PRINT_TECH\}/g, printTech.join(", "))
         .replace(/\{STYLES\}/g, holidayStyles.join(", "))
-        .replace(/\{CITY\}/g, city);
+        .replace(/\{CITY\}/g, matchedCity);
 
       const customOffer = sanitizeOfferText(rawOffer);
 
@@ -675,7 +763,7 @@ startBtn.addEventListener("click", async () => {
         groupId: gid,
         adminUserId,
         name,
-        city,
+        city: matchedCity,
         membersCount,
         printTech,
         holidayStyles,
@@ -689,7 +777,7 @@ startBtn.addEventListener("click", async () => {
       const idx = validResults.length;
       validResults.push(entry);
       renderRow(entry, idx);
-      log(`[ОК] ${name} (${city}, ${membersCount} подп.) - пост от ${lastDate}`);
+      log(`[ОК] ${name} (${matchedCity}, ${membersCount} подп.) - пост от ${lastDate}`);
     } catch (err) {
       log(`[Сбой проверки ID ${cand.id}] ${err.message}`);
     }
@@ -705,7 +793,7 @@ startBtn.addEventListener("click", async () => {
     downloadTxtBtn.disabled = false;
     downloadCsvBtn.disabled = false;
   } else {
-    resultsBody.innerHTML = `<tr><td colspan="5" class="empty-state">Подходящих активных студий печати не найдено.</td></tr>`;
+    resultsBody.innerHTML = `<tr><td colspan="5" class="empty-state">Подходящих активных студий печати в выбранных городах не найдено.</td></tr>`;
   }
 
   log(`Готово! Всего найдено уникальных активных студий: ${validResults.length}`);
