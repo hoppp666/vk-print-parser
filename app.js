@@ -8,7 +8,11 @@ const SMALL_CITIES_PRESET = [
   "Новомосковск", "Димитровград", "Первоуральск", "Невинномысск", "Октябрьский",
   "Камышин", "Арзамас", "Ачинск", "Ноябрьск", "Евпатория",
   "Котлас", "Ухта", "Глазов", "Воткинск", "Чайковский",
-  "Бугульма", "Зеленодольск", "Салават", "Стерлитамак", "Копейск"
+  "Бугульма", "Зеленодольск", "Салават", "Стерлитамак", "Копейск",
+  "Батайск", "Новочеркасск", "Обнинск", "Серпухов", "Орехово-Зуево",
+  "Ногинск", "Электросталь", "Коломна", "Домодедово", "Раменское",
+  "Пушкино", "Щёлково", "Жуковский", "Бердск", "Северск",
+  "Рубцовск", "Кызыл", "Абакан", "Магадан", "Южно-Сахалинск"
 ];
 
 // Средние города России (население ~150–700 тыс. чел.)
@@ -17,8 +21,16 @@ const MEDIUM_CITIES_PRESET = [
   "Ижевск", "Ярославль", "Оренбург", "Томск", "Кемерово",
   "Новокузнецк", "Пенза", "Липецк", "Тула", "Курск",
   "Тверь", "Иваново", "Брянск", "Белгород", "Ставрополь",
-  "Сочи", "Магнитогорск", "Нижний Тагил", "Сургут", "Череповец"
+  "Сочи", "Магнитогорск", "Нижний Тагил", "Сургут", "Череповец",
+  "Волжский", "Энгельс", "Таганрог", "Шахты", "Братск",
+  "Ангарск", "Бийск", "Прокопьевск", "Норильск", "Сыктывкар",
+  "Нижнекамск", "Старый Оскол", "Севастополь", "Симферополь", "Калининград",
+  "Чебоксары", "Вологда", "Курган", "Смоленск", "Калуга",
+  "Орёл", "Владимир", "Чита", "Саранск", "Тамбов",
+  "Мурманск", "Петрозаводск", "Кострома", "Нижневартовск", "Новороссийск", "Йошкар-Ола"
 ];
+
+const ALL_KNOWN_CITIES = [...SMALL_CITIES_PRESET, ...MEDIUM_CITIES_PRESET].map(c => c.toLowerCase());
 
 // Признаки реальной студии печати (а не просто художника/иллюстратора)
 const PRINT_STUDIO_MARKERS = [
@@ -53,6 +65,7 @@ let validResults = [];
 
 const tokenInput = document.getElementById("vkToken");
 const daysInput = document.getElementById("daysLimit");
+const minMembersInput = document.getElementById("minMembers");
 const citiesInput = document.getElementById("citiesInput");
 const searchQueriesInput = document.getElementById("searchQueries");
 const stopWordsInput = document.getElementById("stopWords");
@@ -77,7 +90,6 @@ const foundCount = document.getElementById("foundCount");
 const logBox = document.getElementById("logBox");
 const toastEl = document.getElementById("toast");
 
-// Инициализация блока небольших городов
 function addCityToInput(cityName) {
   const existing = citiesInput.value
     .split(/[,\n]+/)
@@ -144,7 +156,6 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// Убираем ИИ-клише: длинные/средние тире, кавычки-ёлочки и обычные кавычки, звёздочки
 function sanitizeOfferText(text) {
   return text
     .replace(/[—–]/g, "-")
@@ -153,7 +164,32 @@ function sanitizeOfferText(text) {
     .trim();
 }
 
-// Собираем естественную фразу под ассортимент конкретной студии
+// Очищаем название группы от города и приставок, чтобы отсеивать сетевые дубли
+function normalizeBrandName(name, cityTitle, extraCities = []) {
+  let clean = name.toLowerCase();
+  const citiesToStrip = new Set([
+    ...ALL_KNOWN_CITIES,
+    ...extraCities.map(c => c.toLowerCase()),
+    (cityTitle || "").toLowerCase()
+  ]);
+
+  citiesToStrip.forEach(c => {
+    if (c && c.length > 2) {
+      const stem = c.length > 5 ? c.slice(0, -1) : c;
+      const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      clean = clean.replace(new RegExp(`(^|[\\s|,\\-–—.()«»"'])(г\\.?\\s*|в\\s+)?${escaped}[а-яё\\-]*`, "gi"), " ");
+    }
+  });
+
+  clean = clean
+    .replace(/[|•·—–\-/\\()«»"':;.,!?]/g, " ")
+    .replace(/\b(г|город|студия|печати|печать|на|холсте|холстах|фото|подарки|подарков|сувениры|мастерская|типография|полиграфия)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return clean || name.toLowerCase().trim();
+}
+
 function buildPrintPartPhrase(printTech) {
   const hasCanvas = printTech.some(t => t.includes("холст"));
   const hasSouvenirs = printTech.some(t => t.includes("кружк") || t.includes("футболк"));
@@ -253,7 +289,7 @@ function renderRow(item, index) {
     <td>
       <strong>${escapeHtml(item.name)}</strong><br>
       <a class="link" href="${escapeHtml(item.vkUrl)}" target="_blank" rel="noopener">${escapeHtml(item.vkUrl)}</a><br>
-      <small>г. ${escapeHtml(item.city)}</small>
+      <small>г. ${escapeHtml(item.city)} • ${item.membersCount.toLocaleString("ru-RU")} подп.</small>
     </td>
     <td>${techBadges}<br>${styleBadges}</td>
     <td>${escapeHtml(item.lastDate)}</td>
@@ -336,6 +372,7 @@ startBtn.addEventListener("click", async () => {
   }
 
   const daysLimit = parseInt(daysInput.value, 10) || 14;
+  const minMembers = parseInt(minMembersInput?.value, 10) || 0;
   const cutoffTs = Math.floor(Date.now() / 1000) - daysLimit * 86400;
   const stopWords = stopWordsInput.value
     .split(",")
@@ -346,6 +383,10 @@ startBtn.addEventListener("click", async () => {
 
   isRunning = true;
   validResults = [];
+  const seenBrands = new Set();
+  const seenAdmins = new Set();
+  const seenSites = new Set();
+
   resultsBody.innerHTML = `<tr><td colspan="5" class="empty-state">Идёт поиск городов и сообществ...</td></tr>`;
   foundCount.textContent = "0";
   logBox.textContent = "Этап 1: Определение ID выбранных городов в ВК...";
@@ -409,7 +450,6 @@ startBtn.addEventListener("click", async () => {
             isRunning = false;
             break;
           }
-          // Резервный поиск через newsfeed.search при Access denied на groups.search
           if (searchRes.error.error_code === 7 || /access denied/i.test(searchRes.error.error_msg || "")) {
             const nfRes = await callVkApi("newsfeed.search", {
               q: `${query} ${city.title}`,
@@ -429,8 +469,6 @@ startBtn.addEventListener("click", async () => {
                 }
               }
               log(`[Резерв newsfeed.search] ${city.title} / ${query}: найдено групп ${addedFromNf}`);
-            } else {
-              log(`[Ошибка newsfeed.search] ${nfRes.error.error_msg}`);
             }
           }
         } else {
@@ -466,7 +504,7 @@ startBtn.addEventListener("click", async () => {
     try {
       const infoRes = await callVkApi("groups.getById", {
         group_id: cand.id,
-        fields: "description,status,site,contacts,city",
+        fields: "description,status,site,contacts,city,members_count",
         access_token: token
       });
 
@@ -483,8 +521,52 @@ startBtn.addEventListener("click", async () => {
 
       const gid = group.id;
       const name = group.name || `club${gid}`;
-      const desc = `${group.description || ""} ${group.status || ""} ${name}`.toLowerCase();
+      const membersCount = group.members_count || 0;
 
+      // 1. Проверка минимального количества подписчиков
+      if (minMembers > 0 && membersCount < minMembers) {
+        log(`[Отсев: мало подписчиков (${membersCount} < ${minMembers})] ${name}`);
+        await sleep(350);
+        continue;
+      }
+
+      const city = group.city?.title || cand.fallbackCity || "Не указан";
+      const brandKey = normalizeBrandName(name, city, uniqueCityNames);
+
+      // 2. Проверка сетевого дубля по названию бренда без города
+      if (brandKey.length >= 3 && seenBrands.has(brandKey)) {
+        log(`[Отсев: сетевой дубль по названию "${brandKey}"] ${name} (${city})`);
+        await sleep(350);
+        continue;
+      }
+
+      // 3. Проверка сетевого дубля по контактам админа и сайту
+      const contactsArr = [];
+      let adminUserId = null;
+      for (const c of (group.contacts || [])) {
+        if (c.user_id) {
+          if (!adminUserId) adminUserId = c.user_id;
+          contactsArr.push(`https://vk.ru/id${c.user_id}${c.desc ? ` (${c.desc})` : ""}`);
+        } else if (c.phone) {
+          contactsArr.push(c.phone);
+        } else if (c.email) {
+          contactsArr.push(c.email);
+        }
+      }
+
+      const cleanSite = (group.site || "").toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
+      if (adminUserId && seenAdmins.has(adminUserId)) {
+        log(`[Отсев: сетевой дубль (общий админ id${adminUserId})] ${name} (${city})`);
+        await sleep(350);
+        continue;
+      }
+      if (cleanSite && !cleanSite.includes("vk.com") && !cleanSite.includes("vk.ru") && seenSites.has(cleanSite)) {
+        log(`[Отсев: сетевой дубль (общий сайт ${cleanSite})] ${name} (${city})`);
+        await sleep(350);
+        continue;
+      }
+
+      const desc = `${group.description || ""} ${group.status || ""} ${name}`.toLowerCase();
       if (stopWords.some(sw => desc.includes(sw))) {
         log(`[Отсев стоп-слова] ${name}`);
         await sleep(350);
@@ -560,26 +642,18 @@ startBtn.addEventListener("click", async () => {
         continue;
       }
 
+      // Фиксируем бренд, админа и сайт как уже добавленные
+      if (brandKey.length >= 3) seenBrands.add(brandKey);
+      if (adminUserId) seenAdmins.add(adminUserId);
+      if (cleanSite && !cleanSite.includes("vk.com") && !cleanSite.includes("vk.ru")) {
+        seenSites.add(cleanSite);
+      }
+
       const holidayStyles = detectedStyles.length > 0
         ? detectedStyles
         : ["праздничная / подарочная печать"];
 
-      const contactsArr = [];
-      let adminUserId = null;
-
-      for (const c of (group.contacts || [])) {
-        if (c.user_id) {
-          if (!adminUserId) adminUserId = c.user_id;
-          contactsArr.push(`https://vk.ru/id${c.user_id}${c.desc ? ` (${c.desc})` : ""}`);
-        } else if (c.phone) {
-          contactsArr.push(c.phone);
-        } else if (c.email) {
-          contactsArr.push(c.email);
-        }
-      }
-
       const lastDate = new Date(latestPostDate * 1000).toISOString().slice(0, 10);
-      const city = group.city?.title || cand.fallbackCity || "Не указан";
       const site = group.site || "Нет";
       const vkUrl = `https://vk.ru/${group.screen_name || "club" + gid}`;
       const contacts = contactsArr.length > 0 ? contactsArr.join(", ") : "через сообщения группы";
@@ -602,6 +676,7 @@ startBtn.addEventListener("click", async () => {
         adminUserId,
         name,
         city,
+        membersCount,
         printTech,
         holidayStyles,
         lastDate,
@@ -614,7 +689,7 @@ startBtn.addEventListener("click", async () => {
       const idx = validResults.length;
       validResults.push(entry);
       renderRow(entry, idx);
-      log(`[ОК] ${name} (${city}) - пост от ${lastDate}`);
+      log(`[ОК] ${name} (${city}, ${membersCount} подп.) - пост от ${lastDate}`);
     } catch (err) {
       log(`[Сбой проверки ID ${cand.id}] ${err.message}`);
     }
@@ -633,7 +708,7 @@ startBtn.addEventListener("click", async () => {
     resultsBody.innerHTML = `<tr><td colspan="5" class="empty-state">Подходящих активных студий печати не найдено.</td></tr>`;
   }
 
-  log(`Готово! Всего найдено активных студий: ${validResults.length}`);
+  log(`Готово! Всего найдено уникальных активных студий: ${validResults.length}`);
 });
 
 stopBtn.addEventListener("click", () => {
@@ -645,6 +720,7 @@ downloadTxtBtn.addEventListener("click", () => {
   const content = validResults.map(r => (
     `Название: ${r.name}\n` +
     `Город: ${r.city}\n` +
+    `Подписчиков: ${r.membersCount}\n` +
     `Что печатают: ${r.printTech.join(", ")}\n` +
     `Праздники и стили: ${r.holidayStyles.join(", ")}\n` +
     `Дата последнего поста: ${r.lastDate}\n` +
@@ -660,10 +736,11 @@ downloadTxtBtn.addEventListener("click", () => {
 });
 
 downloadCsvBtn.addEventListener("click", () => {
-  const header = ["Название", "Город", "Что печатают", "Праздники и стили", "Последний пост", "ВК", "Диалог vk.ru", "Сайт / ТГ", "Контакты админа", "Готовый оффер"];
+  const header = ["Название", "Город", "Подписчиков", "Что печатают", "Праздники и стили", "Последний пост", "ВК", "Диалог vk.ru", "Сайт / ТГ", "Контакты админа", "Готовый оффер"];
   const rows = validResults.map(r => [
     r.name,
     r.city,
+    r.membersCount,
     r.printTech.join("; "),
     r.holidayStyles.join("; "),
     r.lastDate,
